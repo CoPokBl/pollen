@@ -129,7 +129,7 @@ export default function Vase() {
     </div>}
 
     {tab === "vase" && gifts && gifts.length > 0 && <div className="banner gift-banner">
-      <span>🎁 {gifts.length === 1 ? <><b>{gifts[0].sender ?? "Someone"}</b> sent you a <b>{gifts[0].species}</b>!</>
+      <span>🎁 {gifts.length === 1 ? <><b>{gifts[0].sender ?? "Someone"}</b> sent you {/^[aeiou]/i.test(gifts[0].species) ? "an" : "a"} <b>{gifts[0].species}</b>!</>
         : <>You've been sent {gifts.length} flowers by {[...new Set(gifts.map((g) => g.sender ?? "someone"))].join(", ")}!</>}</span>
       <span className="spacer" />
       <button className="btn small ghost" onClick={() => { api("/api/gifts/seen", {}).catch(() => {}); setGifts([]); }}>Thanks!</button>

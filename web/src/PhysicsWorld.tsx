@@ -38,6 +38,7 @@ interface Plant {
   genome: Genome | null; hint: { hue: number; sat: number; lum: number; stem?: number; curl?: number; leaves?: number; leafTone?: number };
   stage: string; readyAt: number; growMs: number; waters: number; canWaterAt: number | null; origin: string; generation: number;
 }
+export interface Gift { bloomId: string; species: string; sender: string | null }
 interface Seed { id: string; origin: string; generation: number; hint: { hue: number; sat: number; lum: number } }
 interface GardenData {
   plots: { slot: number; plant: Plant | null }[]; seeds: Seed[];
@@ -45,8 +46,9 @@ interface GardenData {
 }
 type VaseTag = Extract<Tag, { kind: "vase" }>;
 type Tag =
-  | { kind: "ground" } | { kind: "seed"; id: string; color: string; outSince?: number }
-  | { kind: "can" } | { kind: "sackTool" } | { kind: "drop"; born: number; tool: "water" | "fert" | "pollen" }
+  | { kind: "ground" } | { kind: "seed"; id: string; color: string; outSince?: number; letGoAt?: number }
+  | { kind: "can" } | { kind: "sackTool" } | { kind: "drop"; born: number; tool: "water" | "fert" | "pollen" | "confetti"; color?: string }
+  | { kind: "parcel"; gift: Gift; hue: number }
   | { kind: "plantSensor"; slot: number } | { kind: "bloom"; genome: Genome; born: number }
   | { kind: "vase"; id: string; genome: Genome; composting?: boolean; slot: number | null; dropped?: boolean; busy?: boolean };
 
@@ -143,6 +145,10 @@ export default function PhysicsWorld() {
         } catch (err) { toast((err as Error).message, true); reloadVase(); return false; }
       },
       openCommission: () => setBoard(true),
+      unwrapped: (g, left) => {
+        toast(`🎁 ${g.sender ?? "Someone"} sent you ${/^[aeiou]/i.test(g.species) ? "an" : "a"} ${g.species}!`);
+        if (left === 0) api("/api/gifts/seen", {}).catch(() => {});
+      },
       handIn: async (id) => {
         const c = commissionRef.current, b = vaseRef.current.find((x) => x.id === id);
         if (!c || !b) return;
@@ -185,7 +191,9 @@ export default function PhysicsWorld() {
     return () => clearTimeout(t);
   }, [data, reload]);
 
-  // keep vase bodies in step with the collection
+  // keep vase bodies in step with the collection; gifts not yet unwrapped stay as parcels
+  const { data: gifts } = useApi<Gift[]>("/api/gifts/new");
+  useEffect(() => { if (gifts) engine.current?.syncGifts(gifts); }, [gifts]);
   useEffect(() => { if (vase) engine.current?.syncVases(vase.blooms.filter((b) => b.state === "vase")); }, [vase]);
 
   // keep seed bodies in step with the pouch
@@ -219,7 +227,7 @@ export default function PhysicsWorld() {
     <div className="world-viewport physics">
       <canvas ref={canvas} aria-label="Your garden. Drag seeds into holes, hold the watering can over plants, pull blooming flowers up to harvest." />
       {tip && <div className="world-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div>}
-      <div className="world-help faint">Drag seeds from the sack into a hole · hold the can over plants · pull a bloom up to harvest · in the greenhouse, tap a vase for details, drop one vase onto another to cross-pollinate, drop it in the bin to compost, hold it against the notice board to hand it in for the commission, stand it on the show bench to feature it on your profile · drag empty space to look around</div>
+      <div className="world-help faint">Drag seeds from the sack into a hole · hold the can over plants · pull a bloom up to harvest · in the greenhouse, tap a parcel to unwrap a gift, tap a vase for details, drop one vase onto another to cross-pollinate, drop it in the bin to compost, hold it against the notice board to hand it in for the commission, stand it on the show bench to feature it on your profile · drag empty space to look around</div>
     </div>
     {board && <Modal label="Weekly commission" onClose={() => { setBoard(false); reloadCommission(); }}><CommissionCard /></Modal>}
     {open && <BloomDetail bloom={open} all={vaseRef.current} compostYield={vase?.compostYield ?? {}} onClose={() => setOpen(null)} onChanged={() => { reloadVase(); reload(); }} />}
@@ -234,6 +242,7 @@ interface Hooks {
   compostVase: (id: string) => Promise<boolean>;
   feature: (id: string, slot: number | null) => Promise<boolean>;
   openCommission: () => void;
+  unwrapped: (g: Gift, left: number) => void;
   handIn: (id: string) => void;
   commission: () => { title: string; target: Genome; left: number; done: boolean; ready: number } | null;
   plant: (seedId: string, slot: number) => void;
@@ -337,8 +346,40 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     for (let i = 0; i < FEATURED_SLOTS; i++) if (Math.abs(p.x - plinthX(i)) < 0.32 && p.y > PLINTH.h + 0.1 && p.y < PLINTH.h + 1.2) return i;
     return null;
   };
+  // Flowers other gardeners sent you arrive wrapped, by the greenhouse door. Tap one to unwrap it.
+  const parcels = new Map<string, Body>();
+  const unwrapped = new Set<string>();
+  let lastVaseList: Bloom[] = [];
+  const syncGifts = (list: Gift[]) => {
+    list.forEach((g, i) => {
+      if (parcels.has(g.bloomId) || unwrapped.has(g.bloomId)) return;
+      const v = vases.get(g.bloomId);
+      if (v) { world.destroyBody(v); vases.delete(g.bloomId); }
+      const b = world.createDynamicBody({ position: new Vec2(GREENHOUSE.x0 + 1 + (i % 4) * 0.7, 1.5 + Math.floor(i / 4) * 0.8), userData: { kind: "parcel", gift: g, hue: (g.bloomId.charCodeAt(0) * 47) % 360 } as Tag, angularDamping: 2 });
+      b.createFixture(new Box(0.26, 0.22), { density: 1, friction: 0.7, restitution: 0.15 });
+      parcels.set(g.bloomId, b);
+    });
+  };
+  const unwrap = (b: Body) => {
+    const t = tagOf(b) as Extract<Tag, { kind: "parcel" }>;
+    const at = b.getPosition();
+    world.destroyBody(b); parcels.delete(t.gift.bloomId); unwrapped.add(t.gift.bloomId);
+    confetti(at);
+    const bl = lastVaseList.find((x) => x.id === t.gift.bloomId);
+    if (bl) addVase(bl, new Vec2(at.x, at.y + 0.1));
+    setTimeout(saveLayout, 1500);
+    hooks.unwrapped(t.gift, parcels.size);
+  };
+  const addVase = (bl: Bloom, pos: Vec2) => {
+    const slot = bl.featuredSlot ?? null;
+    const b = world.createDynamicBody({ position: pos, userData: { kind: "vase", id: bl.id, genome: bl.genome, slot } as Tag, angularDamping: 3 });
+    b.createFixture(new Polygon([new Vec2(-0.18, -0.25), new Vec2(0.18, -0.25), new Vec2(0.22, 0.25), new Vec2(-0.22, 0.25)]), { density: 1.5, friction: 0.7, restitution: 0.05 });
+    vases.set(bl.id, b);
+  };
   const syncVases = (list: Bloom[]) => {
+    lastVaseList = list;
     const want = new Set(list.map((b) => b.id));
+    for (const [id, b] of parcels) if (!want.has(id)) { world.destroyBody(b); parcels.delete(id); }
     for (const [id, b] of vases) if (!want.has(id)) { world.destroyBody(b); vases.delete(id); }
     const layout = loadLayout();
     let i = 0;
@@ -346,11 +387,10 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
       const slot = bl.featuredSlot ?? null;
       const have = vases.get(bl.id);
       if (have) { const t = tagOf(have) as VaseTag; if (!t.busy) t.slot = slot; continue; }
+      if (parcels.has(bl.id)) continue;   // still wrapped
       const saved = layout[bl.id];
       const pos = slot !== null ? onPlinth(slot) : saved ? new Vec2(saved[0], saved[1] + 0.05) : freeSpot(vases.size + i++);
-      const b = world.createDynamicBody({ position: pos, userData: { kind: "vase", id: bl.id, genome: bl.genome, slot } as Tag, angularDamping: 3 });
-      b.createFixture(new Polygon([new Vec2(-0.18, -0.25), new Vec2(0.18, -0.25), new Vec2(0.22, 0.25), new Vec2(-0.22, 0.25)]), { density: 1.5, friction: 0.7, restitution: 0.05 });
-      vases.set(bl.id, b);
+      addVase(bl, pos);
     }
   };
 
@@ -458,6 +498,11 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     if (pointers.size < 2) pinch = 0;
     const b = held, start = holdStart;
     const tag = b ? tagOf(b) : null;
+    if (b && tag?.kind === "seed") tag.letGoAt = Date.now();
+    if (b && tag?.kind === "parcel" && start) {
+      const p = local(e);
+      if (performance.now() - start.at < 350 && Vec2.distance(toWorld(p.x, p.y), start.p) < 0.15) { releaseHeld(); holdStart = null; panning = null; unwrap(b); return; }
+    }
     if (b && tag?.kind === "vase" && start) {
       const p = local(e), wp = toWorld(p.x, p.y);
       if (performance.now() - start.at < 350 && Vec2.distance(wp, start.p) < 0.15) { releaseHeld(); hooks.tapVase(tag.id); panning = null; pulling = null; return; }
@@ -543,6 +588,15 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     }
   });
 
+  const confetti = (at: Vec2) => {
+    const now = performance.now();
+    for (let i = 0; i < 26; i++) {
+      const d = world.createDynamicBody({ position: new Vec2(at.x, at.y + 0.2), bullet: true, gravityScale: 0.35, userData: { kind: "drop", born: now, tool: "confetti", color: `hsl(${(i * 53) % 360} 75% 60%)` } as Tag });
+      d.createFixture(new Circle(0.035), { density: 0.2, filterGroupIndex: -1, isSensor: true });
+      const a = Math.PI * (0.15 + 0.7 * Math.random());
+      d.setLinearVelocity(new Vec2(Math.cos(a) * 3, Math.sin(a) * 4));
+    }
+  };
   const burst = (at: Vec2) => {
     const now = performance.now();
     for (let i = 0; i < 18; i++) {
@@ -576,6 +630,17 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     const d = hooks.data();
     for (const [id, b] of seeds) {
       const p = b.getPosition(), tag = tagOf(b) as Extract<Tag, { kind: "seed" }>;
+      // a seed let go near an empty hole drifts into it, rather than skipping off the rim
+      if (d && b !== held && tag.letGoAt && Date.now() - tag.letGoAt < 3000 && p.y < 1.8 && p.y > -0.1) {
+        for (let s = 0; s < 6; s++) {
+          const dx = holeX(s) - p.x;
+          if (Math.abs(dx) < 0.9 && !d.plots[s]?.plant) {
+            const v = b.getLinearVelocity();
+            b.setLinearVelocity(new Vec2(v.x * 0.8 + dx * 0.9, Math.min(v.y, 0.5)));
+            break;
+          }
+        }
+      }
       if (p.y < -HOLE_D * 0.4 && d) {
         for (let s = 0; s < 6; s++) {
           if (Math.abs(p.x - holeX(s)) < HOLE_W / 2 && !d.plots[s]?.plant && b !== held) {
@@ -795,7 +860,7 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
         const n = hooks.data()?.fertiliser ?? 0;
         ctx.rotate(b.getAngle()); ctx.fillStyle = "#1f3328"; ctx.font = `800 ${Math.max(10, 0.22 * s)}px Nunito, sans-serif`; ctx.fillText(String(n), 0, -0.5 * s);
       } else if (tg.kind === "drop") {
-        ctx.fillStyle = tg.tool === "water" ? "rgba(111,183,217,.9)" : tg.tool === "pollen" ? "#f2c14e" : "#7a5c3a";
+        ctx.fillStyle = tg.color ?? (tg.tool === "water" ? "rgba(111,183,217,.9)" : tg.tool === "pollen" ? "#f2c14e" : "#7a5c3a");
         ctx.beginPath(); ctx.arc(0, 0, (tg.tool === "water" ? 0.05 : 0.04) * s, 0, Math.PI * 2); ctx.fill();
       } else if (tg.kind === "vase") {
         // the flower, standing in the vase's mouth (the SVG's soil line sits at the rim)
@@ -805,6 +870,13 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
         ctx.fillStyle = "#c98a5f"; ctx.strokeStyle = "#8f5b3a"; ctx.lineWidth = 2; ctx.beginPath();
         ctx.moveTo(-0.22 * s, -0.25 * s); ctx.lineTo(0.22 * s, -0.25 * s); ctx.lineTo(0.18 * s, 0.25 * s); ctx.lineTo(-0.18 * s, 0.25 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(-0.15 * s, -0.18 * s, 0.06 * s, 0.32 * s);
+      } else if (tg.kind === "parcel") {
+        ctx.fillStyle = `hsl(${tg.hue} 55% 62%)`; ctx.strokeStyle = `hsl(${tg.hue} 45% 38%)`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.rect(-0.26 * s, -0.22 * s, 0.52 * s, 0.44 * s); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fff4d6"; ctx.fillRect(-0.04 * s, -0.22 * s, 0.08 * s, 0.44 * s); ctx.fillRect(-0.26 * s, -0.04 * s, 0.52 * s, 0.08 * s);
+        ctx.strokeStyle = "#fff4d6"; ctx.lineWidth = 0.05 * s;
+        ctx.beginPath(); ctx.ellipse(-0.1 * s, -0.3 * s, 0.1 * s, 0.06 * s, -0.4, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0.1 * s, -0.3 * s, 0.1 * s, 0.06 * s, 0.4, 0, Math.PI * 2); ctx.stroke();
       } else if (tg.kind === "bloom") {
         const img = flowerImage(tg.genome, 1);
         if (img.complete) ctx.drawImage(img, -0.7 * s, -0.75 * s, 1.4 * s, 1.55 * s);
@@ -818,13 +890,14 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     toScreen, holeX, cam,
     seeds: () => [...seeds.entries()].map(([id, b]) => ({ id, x: b.getPosition().x, y: b.getPosition().y })),
     can: () => ({ x: can.getPosition().x, y: can.getPosition().y }),
+    parcels: () => [...parcels.entries()].map(([id, b]) => ({ id, x: b.getPosition().x, y: b.getPosition().y })),
     vases: () => [...vases.entries()].map(([id, b]) => ({ id, x: b.getPosition().x, y: b.getPosition().y, slot: (tagOf(b) as VaseTag).slot })),
     plinthX, board: BOARD,
     bin: BIN,
   };
 
   return {
-    syncSeeds, syncVases, goTo, spawnBloom,
+    syncSeeds, syncVases, syncGifts, goTo, spawnBloom,
     destroy() {
       cancelAnimationFrame(raf);
       cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move);
