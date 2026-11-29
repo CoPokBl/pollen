@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDraggable, useDropTarget, useDragging, type Payload } from "./drag";
 import { CommissionCard } from "./Commission";
-import { notifyChanged, useOnChanged } from "./lib";
+import { notifyChanged, useOnChanged, setGardenView } from "./lib";
 import { api, useApi, useAction, useNow, useSession, useToast, Flower, Coins, fmtDuration, hintColor, toConsent, Link, Modal } from "./lib";
 import { RarityTag } from "./blooms";
 import type { Genome, Stage } from "../../shared/genome";
@@ -164,7 +164,7 @@ export default function Garden() {
       }}>Check again</button>
     </div>}
 
-    {!location.pathname.startsWith("/world") && <div className="world-invite"><Link to="/world" className="pill">✨ Try the new world view (beta)</Link></div>}
+    <div className="world-invite"><Link to="/garden" onClick={() => setGardenView("world")} className="pill">✨ Switch to the world view</Link></div>
     <div className="section">
       <div className="section-head">
         <h2>Your garden</h2>

@@ -4,7 +4,7 @@
 // flower up to harvest it. Everything else falls, rolls, bounces and stacks.
 import { useEffect, useRef, useState } from "react";
 import { World, Vec2, Box, Circle, Chain, Polygon, MouseJoint, AABB, type Body, type Fixture } from "planck";
-import { api, useApi, useToast, notifyChanged, useOnChanged, Link, fmtDuration, useSession, Coins, toConsent, Modal } from "./lib";
+import { api, useApi, useToast, notifyChanged, useOnChanged, Link, fmtDuration, useSession, Coins, toConsent, Modal, setGardenView } from "./lib";
 import { renderFlower, type Genome } from "../../shared/genome";
 import { BloomDetail } from "./BloomDetail";
 import type { Bloom } from "./blooms";
@@ -222,7 +222,7 @@ export default function PhysicsWorld() {
         <button className="btn small" onClick={buy}>Packet <Coins n={config?.prices.packet.coins ?? "?"} /></button>
         <span className="pill" title="Fertiliser: hold the sack over a growing plant">🌱 {data.fertiliser ?? 0}</span>
       </>}
-      <Link to="/garden" className="linkish faint">Classic view</Link>
+      <Link to="/garden" onClick={() => setGardenView("classic")} className="linkish faint">Classic view</Link>
     </div>
     <div className="world-viewport physics">
       <canvas ref={canvas} aria-label="Your garden. Drag seeds into holes, hold the watering can over plants, pull blooming flowers up to harvest." />

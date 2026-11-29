@@ -150,6 +150,26 @@ export const hintColor = (h: { hue: number; sat: number; lum: number }) => `hsl(
 /** Send the browser to a Serble consent page. */
 export function toConsent(url: string) { location.href = url; }
 
+// Which garden view a gardener prefers: the world (#20) by default, or the classic grid.
+export type GardenView = "world" | "classic";
+export function gardenView(): GardenView {
+  try { return localStorage.getItem("pollen.view") === "classic" ? "classic" : "world"; } catch { return "world"; }
+}
+export function setGardenView(v: GardenView) {
+  try { localStorage.setItem("pollen.view", v); } catch { /* storage unavailable: the default applies */ }
+  dispatchEvent(new Event("pollen:view"));
+}
+/** Re-render when the preferred garden view changes (the URL stays /garden). */
+export function useGardenView() {
+  const [v, setV] = useState(gardenView);
+  useEffect(() => {
+    const h = () => setV(gardenView());
+    addEventListener("pollen:view", h);
+    return () => removeEventListener("pollen:view", h);
+  }, []);
+  return v;
+}
+
 // Garden and vase can be on screen together (the world view, #20), so a change in one tells the other.
 type Area = "garden" | "vase";
 export const notifyChanged = (what: Area) => dispatchEvent(new CustomEvent("pollen:changed", { detail: what }));
