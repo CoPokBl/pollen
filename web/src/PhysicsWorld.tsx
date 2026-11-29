@@ -26,6 +26,10 @@ const BIN = { x: 37.6, w: 1.0, h: 1.0 };
 const BOARD = { x0: 34.0, x1: 36.6, y0: 1.4, y1: 3.2 };
 const onBoard = (p: { x: number; y: number }, pad = 0) => p.x > BOARD.x0 - pad && p.x < BOARD.x1 + pad && p.y > BOARD.y0 - pad && p.y < BOARD.y1 + pad;
 const VASE_STEP = 0.62;
+// The greenhouse shows one page of vases at a time (plus the show bench), so big collections
+// don't pile up, spill out, or slow the page down.
+const PER_ROW = Math.floor((GREENHOUSE.shelfEnd - GREENHOUSE.x0 - 1.4) / VASE_STEP);
+export const SHELF_PAGE = PER_ROW * (GREENHOUSE.shelves.length + 1);
 const AREAS = [
   { key: "table", label: "Potting table", x: (TABLE.x0 + TABLE.x1) / 2 + 1 },
   { key: "garden", label: "Garden", x: holeX(2.5) },
@@ -50,7 +54,7 @@ type Tag =
   | { kind: "can" } | { kind: "sackTool" } | { kind: "drop"; born: number; tool: "water" | "fert" | "pollen" | "confetti"; color?: string }
   | { kind: "parcel"; gift: Gift; hue: number }
   | { kind: "plantSensor"; slot: number } | { kind: "bloom"; genome: Genome; born: number }
-  | { kind: "vase"; id: string; genome: Genome; composting?: boolean; slot: number | null; dropped?: boolean; busy?: boolean };
+  | { kind: "vase"; id: string; genome: Genome; composting?: boolean; slot: number | null; dropped?: boolean; busy?: boolean; letGoAt?: number };
 
 const placeholder = (h: Plant["hint"]): Genome => ({
   hue: h.hue, hue2: h.leafTone ?? h.hue, sat: h.sat, lum: h.lum, petals: 5, shape: 0, layers: 1, pattern: 0, center: 0,
@@ -194,7 +198,18 @@ export default function PhysicsWorld() {
   // keep vase bodies in step with the collection; gifts not yet unwrapped stay as parcels
   const { data: gifts } = useApi<Gift[]>("/api/gifts/new");
   useEffect(() => { if (gifts) engine.current?.syncGifts(gifts); }, [gifts]);
-  useEffect(() => { if (vase) engine.current?.syncVases(vase.blooms.filter((b) => b.state === "vase")); }, [vase]);
+  // One shelf page at a time, newest first; featured flowers always stand on the show bench.
+  const [page, setPage] = useState(0);
+  const inVase = vase?.blooms.filter((b) => b.state === "vase") ?? [];
+  const shelved = inVase.filter((b) => b.featuredSlot == null);
+  const pages = Math.max(1, Math.ceil(shelved.length / SHELF_PAGE));
+  const shown = Math.min(page, pages - 1);
+  useEffect(() => {
+    if (!vase) return;
+    const list = vase.blooms.filter((b) => b.state === "vase");
+    const rest = list.filter((b) => b.featuredSlot == null).slice(shown * SHELF_PAGE, (shown + 1) * SHELF_PAGE);
+    engine.current?.syncVases([...list.filter((b) => b.featuredSlot != null), ...rest], list.map((b) => b.id));
+  }, [vase, shown]);
 
   // keep seed bodies in step with the pouch
   useEffect(() => { if (data) engine.current?.syncSeeds(data.seeds); }, [data]);
@@ -222,6 +237,11 @@ export default function PhysicsWorld() {
         <button className="btn small" onClick={buy}>Packet <Coins n={config?.prices.packet.coins ?? "?"} /></button>
         <span className="pill" title="Fertiliser: hold the sack over a growing plant">🌱 {data.fertiliser ?? 0}</span>
       </>}
+      {pages > 1 && area === "greenhouse" && <span className="row shelf-pager" style={{ gap: 4 }}>
+        <button className="btn small ghost" disabled={shown === 0} onClick={() => setPage(shown - 1)} aria-label="Previous shelves">◀</button>
+        <span className="faint" title="Newest flowers first">Shelves {shown + 1} of {pages}</span>
+        <button className="btn small ghost" disabled={shown >= pages - 1} onClick={() => setPage(shown + 1)} aria-label="Next shelves">▶</button>
+      </span>}
       <Link to="/garden" onClick={() => setGardenView("classic")} className="linkish faint">Classic view</Link>
     </div>
     <div className="world-viewport physics">
@@ -329,16 +349,33 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
   const vases = new Map<string, Body>();
   const LAYOUT_KEY = "pollen.world.vases";
   const loadLayout = (): Record<string, [number, number]> => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}"); } catch { return {}; } };
+  // Positions are merged, so flowers on other shelf pages keep theirs.
   const saveLayout = () => {
-    const out: Record<string, [number, number]> = {};
+    const out = loadLayout();
     for (const [id, b] of vases) out[id] = [Math.round(b.getPosition().x * 100) / 100, Math.round(b.getPosition().y * 100) / 100];
+    const keep = new Set(allIds);
+    for (const id of Object.keys(out)) if (allIds.length && !keep.has(id)) delete out[id];
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(out)); } catch { /* storage unavailable */ }
   };
-  const freeSpot = (i: number): Vec2 => {
-    const perRow = Math.floor((GREENHOUSE.shelfEnd - GREENHOUSE.x0 - 1.4) / VASE_STEP);
+  let allIds: string[] = [];
+  const crowded = (p: Vec2) => { for (const [, b] of vases) { const q = b.getPosition(); if (Math.abs(q.x - p.x) < 0.4 && Math.abs(q.y - p.y) < 0.4) return true; } return false; };
+  /** The first shelf spot with no vase on it. */
+  const freeSpot = (): Vec2 => {
     const rows = [0, ...GREENHOUSE.shelves];
-    const row = rows[Math.min(rows.length - 1, Math.floor(i / perRow))];
-    return new Vec2(GREENHOUSE.x0 + 0.9 + (i % perRow) * VASE_STEP, row + 0.4 + Math.floor(i / (perRow * rows.length)) * 0.6);
+    for (let i = 0; i < SHELF_PAGE * 2; i++) {
+      const row = rows[Math.floor(i / PER_ROW) % rows.length];
+      const p = new Vec2(GREENHOUSE.x0 + 0.9 + (i % PER_ROW) * VASE_STEP, row + 0.4 + Math.floor(i / SHELF_PAGE) * 0.6);
+      if (!crowded(p)) return p;
+    }
+    return new Vec2(GREENHOUSE.x0 + 1, 3.6);
+  };
+  /** A saved spot is used only if it's somewhere sensible and free. */
+  const usable = (p: [number, number] | undefined) => {
+    if (!p) return null;
+    const [x, y] = p;
+    if (!(x > 0.5 && x < WORLD_W - 0.5 && y > 0 && y < GREENHOUSE.roof) || Math.abs(x - BIN.x) < BIN.w) return null;
+    const v = new Vec2(x, y + 0.05);
+    return crowded(v) ? null : v;
   };
   const onPlinth = (slot: number) => new Vec2(plinthX(slot), PLINTH.h + 0.3);
   /** Which plinth a resting vase stands on, if any. */
@@ -376,20 +413,19 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     b.createFixture(new Polygon([new Vec2(-0.18, -0.25), new Vec2(0.18, -0.25), new Vec2(0.22, 0.25), new Vec2(-0.22, 0.25)]), { density: 1.5, friction: 0.7, restitution: 0.05 });
     vases.set(bl.id, b);
   };
-  const syncVases = (list: Bloom[]) => {
-    lastVaseList = list;
+  const syncVases = (list: Bloom[], all: string[]) => {
+    lastVaseList = list; allIds = all;
     const want = new Set(list.map((b) => b.id));
-    for (const [id, b] of parcels) if (!want.has(id)) { world.destroyBody(b); parcels.delete(id); }
+    const everywhere = new Set(all);
+    for (const [id, b] of parcels) if (!everywhere.has(id)) { world.destroyBody(b); parcels.delete(id); }
     for (const [id, b] of vases) if (!want.has(id)) { world.destroyBody(b); vases.delete(id); }
     const layout = loadLayout();
-    let i = 0;
     for (const bl of list) {
       const slot = bl.featuredSlot ?? null;
       const have = vases.get(bl.id);
       if (have) { const t = tagOf(have) as VaseTag; if (!t.busy) t.slot = slot; continue; }
       if (parcels.has(bl.id)) continue;   // still wrapped
-      const saved = layout[bl.id];
-      const pos = slot !== null ? onPlinth(slot) : saved ? new Vec2(saved[0], saved[1] + 0.05) : freeSpot(vases.size + i++);
+      const pos = slot !== null ? onPlinth(slot) : usable(layout[bl.id]) ?? freeSpot();
       addVase(bl, pos);
     }
   };
@@ -516,7 +552,7 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
         hooks.pollinate(tag.id, other);
         b.setLinearVelocity(new Vec2(-1.5, 3));   // hop off, so they don't stay stuck together
       }
-      tag.dropped = true;
+      tag.dropped = true; tag.letGoAt = Date.now();
       setTimeout(saveLayout, 1500);
     }
     if (boardTap && panning) {
@@ -661,6 +697,8 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
       const t = tagOf(v) as Extract<Tag, { kind: "vase" }>;
       const p = v.getPosition();
       if (v !== held && !t.composting && Math.abs(p.x - BIN.x) < BIN.w / 2 && p.y < BIN.h - 0.1) {
+        // only a vase the gardener just dropped in counts; anything else that ends up there is lifted out
+        if (!t.letGoAt || Date.now() - t.letGoAt > 5000) { v.setPosition(new Vec2(BIN.x + 1.4, 0.6)); v.setLinearVelocity(new Vec2(1.5, 2)); continue; }
         t.composting = true;
         hooks.compostVase(t.id).then((ok) => {
           if (!ok && vases.get(t.id) === v) { v.setPosition(new Vec2(BIN.x + 1.4, 0.6)); v.setLinearVelocity(new Vec2(1.5, 2)); t.composting = false; }
