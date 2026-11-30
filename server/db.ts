@@ -161,6 +161,9 @@ const migrations: string[] = [
    );
    CREATE INDEX gifts_to ON gifts(to_id, seen);
    CREATE INDEX gifts_from ON gifts(from_id, at);`,
+  // 7: which garden view a gardener last opened (world or classic, #20), for the usage overview
+  `ALTER TABLE users ADD COLUMN last_view TEXT;
+   CREATE INDEX events_at ON events(at);`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

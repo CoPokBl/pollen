@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { db } from "./db.ts";
+import { db, logEvent } from "./db.ts";
 import { config, rawToCoins } from "./config.ts";
 import { requireUser, userToken } from "./auth.ts";
 import * as game from "./game.ts";
@@ -166,6 +166,14 @@ export function registerRoutes(app: FastifyInstance) {
     });
     p.get("/api/gifts/new", async (req) => game.newGifts(uid(req)));
     p.post("/api/gifts/seen", async (req) => { game.markGiftsSeen(uid(req)); return { ok: true }; });
+    // which garden view was opened, so the overview can tell whether the world view (#20) is working out
+    p.post("/api/view", async (req) => {
+      const view = str((req.body as any)?.view);
+      if (view !== "world" && view !== "classic") throw new game.GameError("Unknown view.");
+      db.prepare("UPDATE users SET last_view = ? WHERE id = ?").run(view, uid(req));
+      logEvent(uid(req), "view", { view });
+      return { ok: true };
+    });
     p.post("/api/react", async (req) => {
       const b = req.body as any;
       return react(uid(req), str(b?.bloomId), str(b?.kind));
@@ -243,6 +251,12 @@ export function registerRoutes(app: FastifyInstance) {
       events24h: db.prepare("SELECT kind, COUNT(*) n FROM events WHERE at > ? GROUP BY kind ORDER BY n DESC").all(day),
       events7d: db.prepare("SELECT kind, COUNT(*) n FROM events WHERE at > ? GROUP BY kind ORDER BY n DESC").all(week),
       pendingProposals: one("SELECT COUNT(*) n FROM proposals WHERE status = 'Pending'"),
+      // per UTC day for two weeks: gardeners who did anything, and how many actions
+      daily: db.prepare(`SELECT date(at / 1000, 'unixepoch') AS day, COUNT(DISTINCT user_id) AS gardeners, COUNT(*) AS actions
+                         FROM events WHERE at > ? AND kind <> 'view' GROUP BY day ORDER BY day`).all(Date.now() - 14 * 86_400_000),
+      views7d: db.prepare(`SELECT json_extract(data, '$.view') AS view, COUNT(*) AS opens, COUNT(DISTINCT user_id) AS gardeners
+                           FROM events WHERE kind = 'view' AND at > ? GROUP BY view`).all(week),
+      lastView: db.prepare("SELECT COALESCE(last_view, 'unknown') AS view, COUNT(*) AS gardeners FROM users WHERE last_seen > ? GROUP BY 1").all(week),
       appBalance,
     };
   });

@@ -26,7 +26,7 @@ jobs:
       - run: npm run build
       - name: End-to-end flow against mock Serble
         run: |
-          MOCK_SERBLE=1 GROW_SCALE=0.001 PORT=8090 PUBLIC_URL=http://localhost:8090 DATA_DIR=$RUNNER_TEMP/data npx tsx server/index.ts > server.log 2>&1 &
+          MOCK_SERBLE=1 GROW_SCALE=0.001 ADMIN_USERS=pollen PORT=8090 PUBLIC_URL=http://localhost:8090 DATA_DIR=$RUNNER_TEMP/data npx tsx server/index.ts > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:8090/healthz && break; sleep 1; done
           node test/flow.mjs || (cat server.log; exit 1)
 
@@ -77,7 +77,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           sudo mkdir -p /srv/pollen-data && sudo chown root:root /srv/pollen-data && sudo chmod 755 /srv/pollen-data
-          docker run -d --name pollen --network host -v /srv/pollen-data:/data -e MOCK_SERBLE=1 -e GROW_SCALE=0.001 -e PORT=8090 \
+          docker run -d --name pollen --network host -v /srv/pollen-data:/data -e MOCK_SERBLE=1 -e GROW_SCALE=0.001 -e ADMIN_USERS=pollen -e PORT=8090 \
             -e PUBLIC_URL=http://localhost:8090 -e SESSION_SECRET=ci ghcr.io/${REPO,,}:sha-${GITHUB_SHA::7}
           for i in $(seq 1 30); do curl -sf localhost:8090/healthz && break; sleep 1; done
           docker exec pollen uname -m

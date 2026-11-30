@@ -226,7 +226,7 @@ export default function PhysicsWorld() {
     try { const r = await api<{ consentUrl: string }>("/api/shop/packet", {}); toConsent(r.consentUrl); }
     catch (err) { toast((err as Error).message, true); }
   };
-  useEffect(() => { refreshBalance(); }, []);
+  useEffect(() => { refreshBalance(); api("/api/view", { view: "world" }).catch(() => {}); }, []);
 
   return <div className="world-shell">
     <div className="world-bar">

@@ -53,6 +53,7 @@ export default function Garden() {
   const { config, refreshBalance, balance } = useSession();
   const { data, reload, setData } = useApi<GardenData>("/api/garden");
   useOnChanged("garden", reload);
+  useEffect(() => { if (!location.pathname.startsWith("/world")) api("/api/view", { view: "classic" }).catch(() => {}); }, []);
   const [picked, setPicked] = useState<string | null>(null);
   // Tap a tool to pick it up, then tap plants to use it (an alternative to dragging, #16).
   const [armed, setArmed] = useState<"can" | "fertiliser" | null>(null);

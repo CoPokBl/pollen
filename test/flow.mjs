@@ -242,4 +242,17 @@ const lt = await bob.json("GET", `/api/public/bloom/${gift.id}/lineage`);
 assert(lt.id === gift.id && Array.isArray(lt.parents), "lineage endpoint returns a tree");
 const lt404 = await fetch(BASE + "/api/public/bloom/nope/lineage");
 assert(lt404.status === 404, "lineage of an unknown flower is 404");
+// which garden view was opened (#20), and the usage overview
+await alice.json("POST", "/api/view", { view: "world" });
+await bob.json("POST", "/api/view", { view: "classic" });
+const badView = await alice.json("POST", "/api/view", { view: "<script>" }).catch((e) => e.message);
+assert(String(badView).includes("Unknown view"), "only known views are recorded");
+const notAdmin = await alice.json("GET", "/api/admin/overview").catch((e) => e.message);
+assert(String(notAdmin).match(/403|admin|not allowed|forbidden/i), "the overview is admin-only: " + notAdmin);
+const admin = client();
+await admin.login("pollen");
+const ov = await admin.json("GET", "/api/admin/overview");
+assert(Array.isArray(ov.daily) && ov.daily.length >= 1 && ov.daily.at(-1).gardeners >= 2, "overview has daily active gardeners");
+const opened = Object.fromEntries(ov.views7d.map((v) => [v.view, v.gardeners]));
+assert(opened.world >= 1 && opened.classic >= 1, "overview counts garden views: " + JSON.stringify(ov.views7d));
 console.log("ALL PASSED");
