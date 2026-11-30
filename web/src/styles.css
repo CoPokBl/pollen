@@ -247,7 +247,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 
 /* ---------- vase tools, compost, fertiliser */
 .vase-tools { margin: 4px 0 6px; }
-.vase-tools select { font: inherit; font-weight: 700; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 10px; margin-left: 4px; }
+.vase-tools select, .shelf-sort select { font: inherit; font-weight: 700; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 10px; margin-left: 4px; }
 .vase-group { margin-top: 14px; }
 .group-head { font-size: 1rem; display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
 .bin { width: 46px; height: 46px; flex: none; border-radius: 12px; transition: transform .15s; }

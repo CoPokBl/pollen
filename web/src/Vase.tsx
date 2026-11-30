@@ -10,7 +10,7 @@ interface InvItem { itemId: string; name: string; bloom: Bloom }
 interface VaseData { blooms: Bloom[]; fertiliser: number; compostYield: Record<string, number> }
 
 // Sorting and grouping (#10). Choices are remembered per device.
-const SORTS = {
+export const SORTS = {
   newest: { label: "Newest", cmp: (a: Bloom, b: Bloom) => b.createdAt - a.createdAt },
   oldest: { label: "Oldest", cmp: (a: Bloom, b: Bloom) => a.createdAt - b.createdAt },
   rarity: { label: "Rarest", cmp: (a: Bloom, b: Bloom) => b.score - a.score || b.createdAt - a.createdAt },
@@ -26,9 +26,9 @@ const GROUPS = {
   pattern: { label: "Pattern", key: (b: Bloom) => PATTERNS[b.genome.pattern] || "Plain", order: () => 0 },
   centre: { label: "Centre", key: (b: Bloom) => CENTRES[b.genome.center] ?? "Other", order: () => 0 },
 } as const;
-type SortKey = keyof typeof SORTS;
+export type SortKey = keyof typeof SORTS;
 type GroupKey = keyof typeof GROUPS;
-function usePref<T extends string>(key: string, fallback: T, allowed: readonly string[]): [T, (v: T) => void] {
+export function usePref<T extends string>(key: string, fallback: T, allowed: readonly string[]): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => {
     try { const s = localStorage.getItem(key); if (s && allowed.includes(s)) return s as T; } catch { /* storage unavailable */ }
     return fallback;

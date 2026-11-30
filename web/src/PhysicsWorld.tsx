@@ -8,6 +8,7 @@ import { api, useApi, useToast, notifyChanged, useOnChanged, Link, fmtDuration, 
 import { renderFlower, type Genome } from "../../shared/genome";
 import { BloomDetail } from "./BloomDetail";
 import type { Bloom } from "./blooms";
+import { SORTS, usePref, type SortKey } from "./Vase";
 import { CommissionCard, commissionTarget, PLACES, type CommissionData } from "./Commission";
 
 // ---------------------------------------------------------------- layout (metres, y up)
@@ -200,6 +201,8 @@ export default function PhysicsWorld() {
   useEffect(() => { if (gifts) engine.current?.syncGifts(gifts); }, [gifts]);
   // One shelf page at a time, newest first; featured flowers always stand on the show bench.
   const [page, setPage] = useState(0);
+  const [sort, setSort] = usePref<SortKey>("pollen.vase.sort", "newest", Object.keys(SORTS));
+  const tidyNext = useRef(false);
   const inVase = vase?.blooms.filter((b) => b.state === "vase") ?? [];
   const shelved = inVase.filter((b) => b.featuredSlot == null);
   const pages = Math.max(1, Math.ceil(shelved.length / SHELF_PAGE));
@@ -207,9 +210,10 @@ export default function PhysicsWorld() {
   useEffect(() => {
     if (!vase) return;
     const list = vase.blooms.filter((b) => b.state === "vase");
-    const rest = list.filter((b) => b.featuredSlot == null).slice(shown * SHELF_PAGE, (shown + 1) * SHELF_PAGE);
+    const rest = list.filter((b) => b.featuredSlot == null).sort(SORTS[sort].cmp).slice(shown * SHELF_PAGE, (shown + 1) * SHELF_PAGE);
     engine.current?.syncVases([...list.filter((b) => b.featuredSlot != null), ...rest], list.map((b) => b.id));
-  }, [vase, shown]);
+    if (tidyNext.current) { tidyNext.current = false; engine.current?.tidy(rest.map((b) => b.id)); }
+  }, [vase, shown, sort]);
 
   // keep seed bodies in step with the pouch
   useEffect(() => { if (data) engine.current?.syncSeeds(data.seeds); }, [data]);
@@ -237,6 +241,15 @@ export default function PhysicsWorld() {
         <button className="btn small" onClick={buy}>Packet <Coins n={config?.prices.packet.coins ?? "?"} /></button>
         <span className="pill" title="Fertiliser: hold the sack over a growing plant">🌱 {data.fertiliser ?? 0}</span>
       </>}
+      {area === "greenhouse" && inVase.length > 1 && <span className="row shelf-sort" style={{ gap: 4 }}>
+        <select aria-label="Sort shelves" value={sort} onChange={(e) => { tidyNext.current = true; setPage(0); setSort(e.target.value as SortKey); }}>
+          {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        <button className="btn small ghost" title="Put this page's vases back in order" onClick={() => {
+          const rest = shelved.sort(SORTS[sort].cmp).slice(shown * SHELF_PAGE, (shown + 1) * SHELF_PAGE);
+          engine.current?.tidy(rest.map((b) => b.id));
+        }}>Tidy</button>
+      </span>}
       {pages > 1 && area === "greenhouse" && <span className="row shelf-pager" style={{ gap: 4 }}>
         <button className="btn small ghost" disabled={shown === 0} onClick={() => setPage(shown - 1)} aria-label="Previous shelves">◀</button>
         <span className="faint" title="Newest flowers first">Shelves {shown + 1} of {pages}</span>
@@ -376,6 +389,18 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
     if (!(x > 0.5 && x < WORLD_W - 0.5 && y > 0 && y < GREENHOUSE.roof) || Math.abs(x - BIN.x) < BIN.w) return null;
     const v = new Vec2(x, y + 0.05);
     return crowded(v) ? null : v;
+  };
+  /** Stand these vases on the shelves in this order, left to right, bottom shelf first. */
+  const tidy = (ids: string[]) => {
+    const rows = [0, ...GREENHOUSE.shelves];
+    ids.forEach((id, i) => {
+      const v = vases.get(id);
+      if (!v || v === held) return;
+      const row = rows[Math.floor(i / PER_ROW) % rows.length];
+      v.setPosition(new Vec2(GREENHOUSE.x0 + 0.9 + (i % PER_ROW) * VASE_STEP, row + 0.35)); v.setAngle(0);
+      v.setLinearVelocity(new Vec2(0, 0)); v.setAngularVelocity(0); v.setAwake(true);
+    });
+    setTimeout(saveLayout, 1000);
   };
   const onPlinth = (slot: number) => new Vec2(plinthX(slot), PLINTH.h + 0.3);
   /** Which plinth a resting vase stands on, if any. */
@@ -935,7 +960,7 @@ function createEngine(cv: HTMLCanvasElement, hooks: Hooks) {
   };
 
   return {
-    syncSeeds, syncVases, syncGifts, goTo, spawnBloom,
+    syncSeeds, syncVases, syncGifts, tidy, goTo, spawnBloom,
     destroy() {
       cancelAnimationFrame(raf);
       cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move);
