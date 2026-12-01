@@ -4,7 +4,7 @@
 // flower up to harvest it. Everything else falls, rolls, bounces and stacks.
 import { useEffect, useRef, useState } from "react";
 import { World, Vec2, Box, Circle, Chain, Polygon, MouseJoint, AABB, type Body, type Fixture } from "planck";
-import { api, useApi, useToast, notifyChanged, useOnChanged, Link, fmtDuration, useSession, Coins, toConsent, Modal, setGardenView } from "./lib";
+import { api, useApi, useToast, notifyChanged, useOnChanged, Link, fmtDuration, useSession, Coins, toConsent, Modal, setGardenView, useDailyVisit } from "./lib";
 import { renderFlower, type Genome } from "../../shared/genome";
 import { BloomDetail } from "./BloomDetail";
 import type { Bloom } from "./blooms";
@@ -227,6 +227,7 @@ export default function PhysicsWorld() {
     catch (err) { toast((err as Error).message, true); }
   };
   useEffect(() => { refreshBalance(); api("/api/view", { view: "world" }).catch(() => {}); }, []);
+  useDailyVisit(reload);
 
   return <div className="world-shell">
     <div className="world-bar">

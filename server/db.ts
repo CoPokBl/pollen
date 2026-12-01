@@ -164,6 +164,9 @@ const migrations: string[] = [
   // 7: which garden view a gardener last opened (world or classic, #20), for the usage overview
   `ALTER TABLE users ADD COLUMN last_view TEXT;
    CREATE INDEX events_at ON events(at);`,
+  // 8: daily visit streaks (a little fertiliser for coming back each day)
+  `ALTER TABLE users ADD COLUMN streak INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN last_day TEXT;`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

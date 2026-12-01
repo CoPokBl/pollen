@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDraggable, useDropTarget, useDragging, type Payload } from "./drag";
 import { CommissionCard } from "./Commission";
-import { notifyChanged, useOnChanged, setGardenView } from "./lib";
+import { notifyChanged, useOnChanged, setGardenView, useDailyVisit } from "./lib";
 import { api, useApi, useAction, useNow, useSession, useToast, Flower, Coins, fmtDuration, hintColor, toConsent, Link, Modal } from "./lib";
 import { RarityTag } from "./blooms";
 import type { Genome, Stage } from "../../shared/genome";
@@ -54,6 +54,7 @@ export default function Garden() {
   const { data, reload, setData } = useApi<GardenData>("/api/garden");
   useOnChanged("garden", reload);
   useEffect(() => { if (!location.pathname.startsWith("/world")) api("/api/view", { view: "classic" }).catch(() => {}); }, []);
+  useDailyVisit(reload);
   const [picked, setPicked] = useState<string | null>(null);
   // Tap a tool to pick it up, then tap plants to use it (an alternative to dragging, #16).
   const [armed, setArmed] = useState<"can" | "fertiliser" | null>(null);

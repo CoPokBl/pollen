@@ -242,6 +242,24 @@ const lt = await bob.json("GET", `/api/public/bloom/${gift.id}/lineage`);
 assert(lt.id === gift.id && Array.isArray(lt.parents), "lineage endpoint returns a tree");
 const lt404 = await fetch(BASE + "/api/public/bloom/nope/lineage");
 assert(lt404.status === 404, "lineage of an unknown flower is 404");
+// daily visit streaks: fertiliser for coming back, once a day
+const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const fert = async () => (await alice.json("GET", "/api/garden")).fertiliser;
+await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 0, lastDay: null });
+const f0 = await fert();
+const burst = await Promise.all([1, 2, 3, 4, 5].map(() => alice.json("POST", "/api/daily", {})));
+assert(burst.reduce((n, r) => n + r.gained, 0) === 1 && (await fert()) === f0 + 1, "the first visit of the day gives 1 fertiliser, once, even from many tabs at once");
+assert((await alice.json("POST", "/api/daily", {})).gained === 0, "a second visit the same day gives nothing");
+await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 3, lastDay: day(-1) });
+const d4 = await alice.json("POST", "/api/daily", {});
+assert(d4.streak === 4 && d4.gained === 4 && (await fert()) === f0 + 5, "coming back the next day grows the streak and the gift");
+await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 9, lastDay: day(-1) });
+assert((await alice.json("POST", "/api/daily", {})).gained === 5, "the daily gift is capped at 5");
+await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 9, lastDay: day(-2) });
+const reset = await alice.json("POST", "/api/daily", {});
+assert(reset.streak === 1 && reset.gained === 1, "missing a day starts the streak again");
+const anon = await fetch(BASE + "/api/daily", { method: "POST", headers: { "Content-Type": "application/json", Origin: BASE }, body: "{}" });
+assert(anon.status === 401, "signed-out visitors get no streak");
 // which garden view was opened (#20), and the usage overview
 await alice.json("POST", "/api/view", { view: "world" });
 await bob.json("POST", "/api/view", { view: "classic" });

@@ -254,6 +254,32 @@ export const COMPOST_YIELD: Record<string, number> = { Common: 1, Uncommon: 2, R
 export const FERTILISE_COST = 3;
 const FERTILISE_BOOST = 0.25;
 
+// ------------------------------------------------------------------ daily visits
+
+export const STREAK_MAX_GIFT = 5;
+const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/**
+ * The first visit of each UTC day gives fertiliser: 1 for a first day, one more for each day in a
+ * row, up to STREAK_MAX_GIFT. Fertiliser only exists inside Pollen. The conditional UPDATE makes it
+ * once a day however many tabs ask at the same moment.
+ */
+export function dailyVisit(userId: string, now = Date.now()) {
+  const today = utcDay(now), yesterday = utcDay(now - 86_400_000);
+  return tx(() => {
+    const u = db.prepare("SELECT streak, last_day FROM users WHERE id = ?").get(userId) as { streak: number; last_day: string | null } | undefined;
+    if (!u) throw new GameError("No such gardener.", 404);
+    if (u.last_day === today) return { streak: u.streak, gained: 0 };
+    const streak = u.last_day === yesterday ? u.streak + 1 : 1;
+    const gained = Math.min(streak, STREAK_MAX_GIFT);
+    const r = db.prepare("UPDATE users SET streak = ?, last_day = ?, fertiliser = fertiliser + ? WHERE id = ? AND (last_day IS NULL OR last_day <> ?)")
+      .run(streak, today, gained, userId, today);
+    if (!r.changes) return { streak: u.streak, gained: 0 };
+    logEvent(userId, "daily", { streak, gained });
+    return { streak, gained };
+  });
+}
+
 /** Compost flowers from the vase into fertiliser. Returns the fertiliser gained. */
 export function compostBlooms(userId: string, bloomIds: string[]) {
   const ids = [...new Set(bloomIds)].slice(0, 200);

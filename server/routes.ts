@@ -166,6 +166,7 @@ export function registerRoutes(app: FastifyInstance) {
     });
     p.get("/api/gifts/new", async (req) => game.newGifts(uid(req)));
     p.post("/api/gifts/seen", async (req) => { game.markGiftsSeen(uid(req)); return { ok: true }; });
+    p.post("/api/daily", async (req) => game.dailyVisit(uid(req)));
     // which garden view was opened, so the overview can tell whether the world view (#20) is working out
     p.post("/api/view", async (req) => {
       const view = str((req.body as any)?.view);

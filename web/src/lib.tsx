@@ -170,6 +170,20 @@ export function useGardenView() {
   return v;
 }
 
+/** Claim today's visit (fertiliser for a daily streak) once the garden is open, and say what it gave. */
+export function useDailyVisit(onGained: () => void) {
+  const toast = useToast();
+  useEffect(() => {
+    api<{ streak: number; gained: number }>("/api/daily", {}).then((r) => {
+      if (!r.gained) return;
+      toast(r.streak > 1
+        ? `🔥 ${r.streak}-day streak! +${r.gained} fertiliser for coming back.`
+        : "🌱 +1 fertiliser for visiting today. Come back tomorrow for 2.");
+      onGained();
+    }, () => {});
+  }, []);
+}
+
 // Garden and vase can be on screen together (the world view, #20), so a change in one tells the other.
 type Area = "garden" | "vase";
 export const notifyChanged = (what: Area) => dispatchEvent(new CustomEvent("pollen:changed", { detail: what }));

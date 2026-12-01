@@ -110,6 +110,13 @@ export function registerMock(app: FastifyInstance) {
       .run(bid, user, b.grower ? "u-" + b.grower : user, JSON.stringify(b.genome), speciesName(b.genome), rarityOf(b.genome), rarityScore(b.genome), b.generation ?? 4, Date.now());
     return { id: bid };
   });
+  /** Test helper: set a gardener's visit streak and the UTC day they last visited. */
+  app.post("/__mock/set-streak", async (req) => {
+    const { db } = await import("./db.ts");
+    const b = req.body as any;
+    db.prepare("UPDATE users SET streak = ?, last_day = ? WHERE id = ?").run(b.streak, b.lastDay, "u-" + b.username);
+    return { ok: true };
+  });
   /** Test helper: pretend we crashed after paying a claim but before recording it. */
   app.post("/__mock/forget-payment", async (req) => {
     const { db } = await import("./db.ts");
