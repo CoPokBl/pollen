@@ -14,12 +14,35 @@ const icons = {
   book: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5ZM4 21a2 2 0 0 1 2-2h13" /></svg>,
 };
 
+/** Notices when a newer Pollen has been deployed since this tab loaded, so open tabs don't run old code for days. */
+function useUpdateReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let mine: string | null = null;
+    const check = async () => {
+      try {
+        const v = (await (await fetch("/healthz", { cache: "no-store" })).json()).version as string;
+        if (!v || v === "dev") return;
+        if (mine === null) mine = v;
+        else if (v !== mine) setReady(true);
+      } catch { /* offline or restarting: try again later */ }
+    };
+    check();
+    const t = setInterval(check, 10 * 60_000);
+    const vis = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, []);
+  return ready;
+}
+
 function Shell() {
   const { path } = useRouter();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [balance, setBalance] = useState<string | null>(null);
   const view = useGardenView();
+  const updateReady = useUpdateReady();
   const refreshBalance = useCallback(() => { api<{ coins: string | null }>("/api/balance").then((b) => setBalance(b.coins), () => {}); }, []);
   useEffect(() => {
     api<{ user: Me | null }>("/api/me").then((r) => { setMe(r.user); if (r.user) refreshBalance(); }, () => setMe(null));
@@ -60,6 +83,7 @@ function Shell() {
       {me ? <button className="btn small ghost" onClick={async () => { await api("/auth/logout", {}); location.href = "/"; }} title={`Signed in as ${me.username}`}>Sign out</button>
         : me === null && <a className="btn small accent" href="/auth/login">Sign in</a>}
     </div></header>
+    {updateReady && <div className="update-ready" role="status">Pollen has been updated. <button className="btn small accent" onClick={() => location.reload()}>Reload</button></div>}
     <main className={world ? "main-world" : undefined}>{page}</main>
     <nav className="bottom-nav">{nav.map(([to, label, icon]) => <Link key={to} to={to} className={route === to ? "on" : ""}>{icon}{label}</Link>)}</nav>
     {!world && <footer className="footer"><div className="wrap row">
