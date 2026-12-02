@@ -47,7 +47,7 @@ export interface Gift { bloomId: string; species: string; sender: string | null 
 interface Seed { id: string; origin: string; generation: number; hint: { hue: number; sat: number; lum: number } }
 interface GardenData {
   plots: { slot: number; plant: Plant | null }[]; seeds: Seed[];
-  freeSeeds: { available: number; nextAt: number | null }; serverNow?: number; fertiliser?: number; fertiliseCost?: number;
+  freeSeeds: { available: number; nextAt: number | null }; serverNow?: number; fertiliser?: number; fertiliseCost?: number; streak?: number;
 }
 type VaseTag = Extract<Tag, { kind: "vase" }>;
 type Tag =
@@ -241,6 +241,7 @@ export default function PhysicsWorld() {
         </button>
         <button className="btn small" onClick={buy}>Packet <Coins n={config?.prices.packet.coins ?? "?"} /></button>
         <span className="pill" title="Fertiliser: hold the sack over a growing plant">🌱 {data.fertiliser ?? 0}</span>
+        {(data.streak ?? 0) > 0 && <span className="pill streak" title="Visit every day for more fertiliser: one more each day in a row, up to 5 a day.">🔥 {data.streak}</span>}
       </>}
       {area === "greenhouse" && inVase.length > 1 && <span className="row shelf-sort" style={{ gap: 4 }}>
         <select aria-label="Sort shelves" value={sort} onChange={(e) => { tidyNext.current = true; setPage(0); setSort(e.target.value as SortKey); }}>

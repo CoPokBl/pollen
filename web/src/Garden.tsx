@@ -17,7 +17,7 @@ interface GardenData {
   freeSeeds: { available: number; nextAt: number | null };
   pending: { id: string; kind: string; consentUrl: string; createdAt: number }[];
   serverNow?: number;
-  fertiliser?: number;
+  fertiliser?: number; streak?: number;
   fertiliseCost?: number;
 }
 
@@ -170,6 +170,7 @@ export default function Garden() {
     <div className="section">
       <div className="section-head">
         <h2>Your garden</h2>
+        {(data.streak ?? 0) > 0 && <span className="pill streak" title="Visit every day for more fertiliser: one more each day in a row, up to 5 a day.">🔥 {data.streak}-day streak</span>}
         <span className="faint">{armed === "can" ? "Tap plants to water them. Tap the can again to put it down."
           : armed === "fertiliser" ? "Tap a growing plant to fertilise it. Tap the sack again to put it down."
           : picked ? "Now tap an empty plot to plant." : dragging ? "" : "Drag a seed onto a plot, or tap one then the other."}</span>

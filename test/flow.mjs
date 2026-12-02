@@ -255,9 +255,12 @@ const d4 = await alice.json("POST", "/api/daily", {});
 assert(d4.streak === 4 && d4.gained === 4 && (await fert()) === f0 + 5, "coming back the next day grows the streak and the gift");
 await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 9, lastDay: day(-1) });
 assert((await alice.json("POST", "/api/daily", {})).gained === 5, "the daily gift is capped at 5");
+assert((await alice.json("GET", "/api/garden")).streak === 10, "the garden shows a streak that's still going");
 await alice.json("POST", "/__mock/set-streak", { username: "alice", streak: 9, lastDay: day(-2) });
+assert((await alice.json("GET", "/api/garden")).streak === 0, "a broken streak shows as none");
 const reset = await alice.json("POST", "/api/daily", {});
 assert(reset.streak === 1 && reset.gained === 1, "missing a day starts the streak again");
+assert((await alice.json("GET", "/api/garden")).streak === 1, "and the garden shows the new one");
 const anon = await fetch(BASE + "/api/daily", { method: "POST", headers: { "Content-Type": "application/json", Origin: BASE }, body: "{}" });
 assert(anon.status === 401, "signed-out visitors get no streak");
 // which garden view was opened (#20), and the usage overview

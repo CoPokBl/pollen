@@ -26,7 +26,7 @@ export function growTimeMs(origin: string, generation: number): number {
 
 export interface UserRow {
   id: string; username: string; created_at: number; last_seen: number; free_seed_at: number; free_seeds: number;
-  fertiliser?: number;
+  fertiliser?: number; streak?: number; last_day?: string | null;
 }
 
 export function upsertUser(id: string, username: string): UserRow {
@@ -358,7 +358,9 @@ export function gardenView(userId: string) {
       const g = JSON.parse(s.genome) as Genome;
       return { id: s.id, origin: s.origin, generation: s.generation, hint: { hue: g.hue, sat: g.sat, lum: g.lum }, parents: s.parents ? JSON.parse(s.parents) : null };
     });
-  return { plots, seeds, freeSeeds: freeSeedState(u, now), serverNow: now, fertiliser: u.fertiliser ?? 0, fertiliseCost: FERTILISE_COST };
+  // a streak counts while it can still be continued: visited today or yesterday
+  const live = u.last_day === utcDay(now) || u.last_day === utcDay(now - 86_400_000);
+  return { plots, seeds, freeSeeds: freeSeedState(u, now), serverNow: now, fertiliser: u.fertiliser ?? 0, fertiliseCost: FERTILISE_COST, streak: live ? u.streak ?? 0 : 0 };
 }
 
 export function vaseView(userId: string) {
