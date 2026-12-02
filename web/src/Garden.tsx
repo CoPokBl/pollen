@@ -166,7 +166,7 @@ export default function Garden() {
       }}>Check again</button>
     </div>}
 
-    <div className="world-invite"><Link to="/garden" onClick={() => setGardenView("world")} className="pill">✨ Switch to the world view</Link></div>
+    <div className="world-invite"><Link to="/garden" onClick={() => setGardenView("world")} className="pill">✨ Try the world view</Link></div>
     <div className="section">
       <div className="section-head">
         <h2>Your garden</h2>

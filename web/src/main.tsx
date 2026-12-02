@@ -52,7 +52,7 @@ function Shell() {
   const route = path.split("?")[0];
   const needsUser = route === "/garden" || route === "/vase" || route === "/world";
   // /garden shows the world unless the gardener chose the classic view; /world always shows it
-  const world = route === "/world" || (route === "/garden" && view === "world");
+  const world = route === "/world" || (route === "/garden" && (view ?? me?.lastView ?? "classic") === "world");
   let page: React.ReactNode;
   const bloom = /^\/b\/([A-Za-z0-9_-]+)$/.exec(route);
   const profile = /^\/u\/([^/]+)$/.exec(route);

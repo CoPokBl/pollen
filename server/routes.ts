@@ -44,7 +44,8 @@ export function registerRoutes(app: FastifyInstance) {
   app.get("/api/me", async (req) => {
     if (!req.session) return { user: null };
     db.prepare("UPDATE users SET last_seen = ? WHERE id = ?").run(Date.now(), req.session.user_id);
-    return { user: { id: req.session.user_id, username: req.session.username, admin: config.adminUsers.includes(req.session.username) } };
+    const lastView = (db.prepare("SELECT last_view FROM users WHERE id = ?").get(req.session.user_id) as { last_view: string | null } | undefined)?.last_view ?? null;
+    return { user: { id: req.session.user_id, username: req.session.username, admin: config.adminUsers.includes(req.session.username), lastView } };
   });
 
   app.get("/api/public/blooms", async (req) => {

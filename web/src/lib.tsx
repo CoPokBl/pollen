@@ -93,7 +93,7 @@ export function useAction() {
 }
 
 // ------------------------------------------------------------------ session
-export interface Me { id: string; username: string; admin: boolean }
+export interface Me { id: string; username: string; admin: boolean; lastView?: string | null }
 export interface AppConfig { plots: number; prices: { packet: { coins: string; seeds: number }; export: { coins: string } }; marketUrl: string; serbleWebsite: string; appId: string; mock: boolean }
 export const SessionCtx = createContext<{ me: Me | null | undefined; config: AppConfig | null; balance: string | null; refreshBalance: () => void }>({ me: undefined, config: null, balance: null, refreshBalance: () => {} });
 export const useSession = () => useContext(SessionCtx);
@@ -150,10 +150,12 @@ export const hintColor = (h: { hue: number; sat: number; lum: number }) => `hsl(
 /** Send the browser to a Serble consent page. */
 export function toConsent(url: string) { location.href = url; }
 
-// Which garden view a gardener prefers: the world (#20) by default, or the classic grid.
+// Which garden view a gardener prefers: the classic grid or the world (#20). A choice made on this
+// device wins; otherwise the view they last opened on any device (from /api/me); otherwise classic,
+// which is what every gardener chose when the world was the default.
 export type GardenView = "world" | "classic";
-export function gardenView(): GardenView {
-  try { return localStorage.getItem("pollen.view") === "classic" ? "classic" : "world"; } catch { return "world"; }
+export function gardenView(): GardenView | null {
+  try { const v = localStorage.getItem("pollen.view"); return v === "world" || v === "classic" ? v : null; } catch { return null; }
 }
 export function setGardenView(v: GardenView) {
   try { localStorage.setItem("pollen.view", v); } catch { /* storage unavailable: the default applies */ }
