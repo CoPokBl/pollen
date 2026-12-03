@@ -154,6 +154,21 @@ export default function Garden() {
     if (r) setHarvested({ ...r, genome });
     reload();
   };
+  // every bloom that's ready, picked in one go; one harvest call per plant, as if tapped in turn
+  const ready = data.plots.filter((p) => p.plant?.stage === "bloom").map((p) => p.slot);
+  const harvestAll = async () => {
+    const got: { species: string; rarity: string; discovered: boolean }[] = [];
+    for (const slot of ready) {
+      flash(slot, "plant");
+      try { got.push(await api("/api/harvest", { slot })); } catch (e) { toast((e as Error).message, true); break; }
+    }
+    if (got.length) {
+      notifyChanged("vase");
+      const fresh = got.filter((g) => g.discovered).length;
+      toast(`Harvested ${got.length}: ${got.map((g) => g.species).join(", ")}.${fresh ? ` ${fresh === 1 ? "A new species!" : `${fresh} new species!`}` : ""}`);
+    }
+    reload();
+  };
   const emptySlots = data.plots.filter((p) => !p.plant).map((p) => p.slot);
   const freeReady = data.freeSeeds.available > 0;
 
@@ -185,6 +200,7 @@ export default function Garden() {
           setArmed(null);
           thirsty.forEach((slot, i) => setTimeout(() => waterPlot(slot), i * 150));
         }}>💧 Water all ({thirsty.length})</button>}
+        {ready.length >= 2 && <button className="btn small accent harvest-all" disabled={busy} onClick={harvestAll}>🌸 Harvest all ({ready.length})</button>}
       </div>
       <div className="plots">
         {data.plots.map(({ slot, plant }) => <Plot key={slot} slot={slot} plant={plant} now={now} busy={busy} picked={picked} fx={fx[slot]}
