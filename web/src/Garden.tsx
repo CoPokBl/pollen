@@ -137,6 +137,8 @@ export default function Garden() {
     });
     api("/api/water", { slot }).then(reload, (e) => { toast((e as Error).message, true); reload(); });
   };
+  // plants that can take a watering right now (the same rule as each plot's Water button)
+  const thirsty = data ? data.plots.filter(({ plant: p }) => p && p.stage !== "bloom" && p.readyAt > now && p.canWaterAt !== null && p.canWaterAt <= now).map((p) => p.slot) : [];
   const fertilisePlot = (slot: number) => {
     flash(slot, "plant");
     setData((d) => d && {
@@ -179,6 +181,10 @@ export default function Garden() {
         <FertiliserSack count={data.fertiliser ?? 0} cost={data.fertiliseCost ?? 3} armed={armed === "fertiliser"}
           onTap={() => { setPicked(null); setArmed((a) => a === "fertiliser" ? null : "fertiliser"); }} />
         <WateringCan armed={armed === "can"} onTap={() => { setPicked(null); setArmed((a) => a === "can" ? null : "can"); }} />
+        {thirsty.length >= 2 && <button className="btn small water-all" onClick={() => {
+          setArmed(null);
+          thirsty.forEach((slot, i) => setTimeout(() => waterPlot(slot), i * 150));
+        }}>💧 Water all ({thirsty.length})</button>}
       </div>
       <div className="plots">
         {data.plots.map(({ slot, plant }) => <Plot key={slot} slot={slot} plant={plant} now={now} busy={busy} picked={picked} fx={fx[slot]}
