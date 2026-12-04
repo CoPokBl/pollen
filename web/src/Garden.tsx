@@ -170,6 +170,21 @@ export default function Garden() {
     reload();
   };
   const emptySlots = data.plots.filter((p) => !p.plant).map((p) => p.slot);
+  // fill every empty plot from the pouch, in pouch order; one plant call per plot, as if tapped in turn
+  const toPlant = Math.min(emptySlots.length, data.seeds.length);
+  const plantAll = async () => {
+    setPicked(null); setArmed(null);
+    const pairs = emptySlots.slice(0, toPlant).map((slot, i) => ({ slot, seedId: data.seeds[i].id }));
+    const used = new Set(pairs.map((p) => p.seedId));
+    setData({ ...data, seeds: data.seeds.filter((s) => !used.has(s.id)) });
+    let n = 0;
+    for (const { slot, seedId } of pairs) {
+      flash(slot, "plant");
+      try { await api("/api/plant", { seedId, slot }); n++; } catch (e) { toast((e as Error).message, true); break; }
+    }
+    if (n) toast(`Planted ${n} seed${n > 1 ? "s" : ""}.`);
+    reload();
+  };
   const freeReady = data.freeSeeds.available > 0;
 
   return <div className="wrap">
@@ -200,6 +215,7 @@ export default function Garden() {
           setArmed(null);
           thirsty.forEach((slot, i) => setTimeout(() => waterPlot(slot), i * 150));
         }}>💧 Water all ({thirsty.length})</button>}
+        {toPlant >= 2 && <button className="btn small plant-all" disabled={busy} onClick={plantAll}>🌱 Plant all ({toPlant})</button>}
         {ready.length >= 2 && <button className="btn small accent harvest-all" disabled={busy} onClick={harvestAll}>🌸 Harvest all ({ready.length})</button>}
       </div>
       <div className="plots">
