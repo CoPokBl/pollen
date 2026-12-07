@@ -170,6 +170,9 @@ export default function Garden() {
     reload();
   };
   const emptySlots = data.plots.filter((p) => !p.plant).map((p) => p.slot);
+  // Fertiliser piles up from daily visits but is rarely spent, so say so when there's enough for a growing plant.
+  const fertUses = Math.floor((data.fertiliser ?? 0) / (data.fertiliseCost ?? 3));
+  const growing = data.plots.some(({ plant: p }) => p && p.stage !== "bloom" && p.readyAt > now);
   // fill every empty plot from the pouch, in pouch order; one plant call per plot, as if tapped in turn
   const toPlant = Math.min(emptySlots.length, data.seeds.length);
   const plantAll = async () => {
@@ -215,6 +218,8 @@ export default function Garden() {
           setArmed(null);
           thirsty.forEach((slot, i) => setTimeout(() => waterPlot(slot), i * 150));
         }}>💧 Water all ({thirsty.length})</button>}
+        {fertUses > 0 && growing && !armed && <button className="btn small fertilise-hint" onClick={() => { setPicked(null); setArmed("fertiliser"); }}
+          title="Skips a quarter of a plant's growing time">🌿 Fertilise ({fertUses})</button>}
         {toPlant >= 2 && <button className="btn small plant-all" disabled={busy} onClick={plantAll}>🌱 Plant all ({toPlant})</button>}
         {ready.length >= 2 && <button className="btn small accent harvest-all" disabled={busy} onClick={harvestAll}>🌸 Harvest all ({ready.length})</button>}
       </div>
